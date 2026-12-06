@@ -668,11 +668,24 @@ async def on_message(message):
 
 
 # ==================== 背景 Dummy Web Server ====================
+# ==================== 背景 Dummy Web Server ====================
+class HealthHandler(http.server.BaseHTTPRequestHandler):
+  def do_GET(self):
+    self.send_response(200)
+    self.send_header("Content-Type", "text/plain; charset=utf-8")
+    self.end_headers()
+    self.wfile.write(b"OK")
+
+  def do_HEAD(self):
+    self.do_GET()
+
+  def log_message(self, format, *args):
+    return
+
 def run_dummy_server():
-    port = int(os.environ.get("PORT", 8080))
-    handler = http.server.SimpleHTTPRequestHandler
-    with socketserver.TCPServer(("", port), handler) as httpd:
-        httpd.serve_forever()
+  port = int(os.environ.get("PORT", 8080))
+  server = http.server.ThreadingHTTPServer(("0.0.0.0", port), HealthHandler)
+  server.serve_forever()
 
 # 確保網頁伺服器在背景啟動
 threading.Thread(target=run_dummy_server, daemon=True).start()
