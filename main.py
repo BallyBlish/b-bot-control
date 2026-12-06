@@ -42,6 +42,15 @@ ai_photo = get_env("AI_IMAGE")
 ai_instruction = get_env("AI_INSTRUCTION")
 ai_mom = get_env("AI_MOM")
 ai_dm = get_env("AI_DM")
+dm_id = 1163840704427077683
+op_id = 1053683294069338142
+test_id = 1197511943523680338
+g_id = 1165505919979888772
+j_id = 1398184184547246103
+CHANNEL_ID = 1504842926830784562 #正式版1505199666709401751
+NORMAL_ID = 1504862333329998106 #正式版1504842926830784562
+chan_id=1555873268047683637
+secomd_op = 1504724807726399508
 
 USER_TAGS = {
     "bally": get_env("BALLY_TAG"),
@@ -156,7 +165,9 @@ def memories_reset():
     client_chat = genai.Client(api_key=api_chat)
     chat = client_chat.chats.create(
         model=model,
-        config=types.GenerateContentConfig(system_instruction=ai_instruction),
+        config=types.GenerateContentConfig(
+            system_instruction=ai_instruction,
+        ),
     )
     api_web = ai_web
     client_web = genai.Client(api_key=api_web)
@@ -180,15 +191,7 @@ print("=" * 20 + "重置記憶" + "=" * 20)
 
 # ==================== ID 與變數設定 ====================
 print("=" * 20 + "使用者ID設定" + "=" * 20)
-op = "bally1217"
-dm_id = 1163840704427077683
-op_id = 1053683294069338142
-test_id = 1197511943523680338
-g_id = 1165505919979888772
-j_id = 1398184184547246103
-CHANNEL_ID = 1505199666709401751
-NORMAL_ID = 1504842926830784562
-wk = True
+wk = False
 last_trigger_time = 0
 
 
@@ -249,9 +252,14 @@ async def on_message(message):
     )
 
     opdm = message.author.id == op_id and dm
+    tsdm = message.author.id == test_id and dm
+    dmus = message.author.id == dm_id and dm
+    chdm = message.author.id == chan_id and dm
+    bldm = message.author.id == secomd_op and dm
     unuser = message.author.id == test_id or message.author.id == op_id
     channel = message.channel.id == CHANNEL_ID or message.channel.id == NORMAL_ID
     bot_c = message.channel.id == CHANNEL_ID
+    name = message.author.display_name
 
     tz_gmt8 = ZoneInfo("Asia/Taipei")
     current_time = datetime.now(tz_gmt8).strftime("%Y.%m.%d %H:%M %p")
@@ -262,7 +270,7 @@ async def on_message(message):
         print(f"時間：{current_time} 收到訊息")
 
     # ==================== 1. 私訊處理 ====================
-    if dm and not(unuser) and (message.author.id != dm_id):
+    if dm and not(opdm or tsdm or dmus or chdm or bldm):
         await message.channel.send("在伺服器講話啦!")
         m_user = message.author.display_name
         txt = message.content.replace("\n", " ")
@@ -273,21 +281,36 @@ async def on_message(message):
             {"content": message.content, "user_id": str(message.author.id)},
         )
         return
-    elif message.content.startswith("B-bot去睡覺") and opdm:
-        m_user = message.author.display_name
-        print(f"管理員：{m_user} - 私訊關機指令")
-        op_send = await bot.fetch_user(op_id)
-        await op_send.send("好喔")
-        target_channel = bot.get_channel(CHANNEL_ID)
-        await target_channel.send("等一下，Bally私訊我")
-        await asyncio.sleep(3.0)
-        await target_channel.send(content="害呀，Bally叫我去睡覺了，真可惡")
-        await asyncio.sleep(3.0)
-        await target_channel.send(content="💤💤💤")
-        await push_firebase_log(
-            "SYSTEM", "管理員發送私訊關機指令", {"user": m_user}
-        )
-        await bot.close()
+    #管理員私訊關機功能已刪除
+    elif message.content.startswith("tell Ethan:") and (opdm or bldm):
+        print(name+" "+message.content)
+        target_user = await bot.fetch_user(1197511943523680338)
+        await target_user.send(name+"說：")
+        await target_user.send("**"+message.content.replace("tell Ethan:", "")+"**")
+        return
+    elif message.content.startswith("tell Bally:") and (tsdm or chdm or bldm or dmus):
+        print(name+" "+message.content)
+        target_user = await bot.fetch_user(1053683294069338142)
+        await target_user.send(name+"說：")
+        await target_user.send("**"+message.content.replace("tell Bally:", "")+"**")
+        return
+    elif message.content.startswith("tell lin:") and (tsdm or chdm or opdm or dmus):
+        print(name+" "+message.content)
+        target_user = await bot.fetch_user(1504724807726399508)
+        await target_user.send(name+"說：")
+        await target_user.send("**"+message.content.replace("tell lin:", "")+"**")
+        return
+    elif message.content.startswith("tell chan:") and (bldm or opdm):
+        print(name+" "+message.content)
+        target_user = await bot.fetch_user(1555873268047683637)
+        await target_user.send("Bally說：")
+        await target_user.send("**"+message.content.replace("tell chan:", "")+"**")
+        return
+    elif message.content.startswith("tell mom:") and (bldm or opdm):
+        print(name+" "+message.content)
+        target_user = await bot.fetch_user(1163840704427077683)
+        await target_user.send("Bally說：")
+        await target_user.send("**"+message.content.replace("tell mom:", "")+"**")
         return
     elif message.content.startswith("B-bot說\n") and dm and unuser:
         txt = message.content.replace("B-bot說\n", "", 1)
@@ -307,7 +330,7 @@ async def on_message(message):
             {"content": txt},
         )
         return
-    elif dm and unuser:
+    elif dm and (opdm or tsdm or chdm):
         m_user = message.author.display_name
         txt = message.content.replace("\n", " ")
         print(f"管理員：{m_user} - 私訊亂講話：{txt}")
@@ -399,11 +422,11 @@ async def on_message(message):
             {"channel_id": str(message.channel.id), "content": txt},
         )
         return
-
+    '''
     # ==================== 3. 關機指令 ====================
     if message.content.startswith("B-bot去睡覺"):
         m_user = message.author.display_name
-        if message.author.name == op:
+        if message.author.id == op_id:
             print(f"管理員：{m_user} - 公開使用關機指令")
             msg = await message.channel.send("蛤我不想要...")
             await asyncio.sleep(1.0)
@@ -421,7 +444,7 @@ async def on_message(message):
                 "SECURITY", f"用戶 {m_user} 試圖關機（權限不足）"
             )
         return
-
+    '''
     # ==================== 4. 重置記憶 ====================
     if message.content.startswith("B-bot重置記憶"):
         m_user = message.author.display_name
