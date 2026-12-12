@@ -45,12 +45,12 @@ ai_dm = get_env("AI_DM")
 dm_id = 1163840704427077683
 op_id = 1053683294069338142
 test_id = 1197511943523680338
-g_id = 1165505919979888772
+g_id = 1558819056306622503
 j_id = 1398184184547246103
-CHANNEL_ID = 1505199666709401751
-NORMAL_ID = 1504842926830784562
+CHANNEL_ID = get_env("CHANNEL") #1504842926830784562 #正式版1505199666709401751
+NORMAL_ID = get_env("NORMAL") #1504862333329998106 #正式版1504842926830784562
 chan_id=1555873268047683637
-secomd_op = 1504724807726399508
+second_op = 1504724807726399508
 
 USER_TAGS = {
     "bally": get_env("BALLY_TAG"),
@@ -245,8 +245,6 @@ async def on_message(message):
         or message.content.startswith("B-bot重置記憶")
         or message.content.startswith("B-bot玩遊戲")
         or message.content.startswith("B-bot刪遊戲")
-        or message.content.startswith("B-bot刪Log")
-        or message.content.startswith("B-bot清Log")
         or dm
         or message.content.startswith("!")
     )
@@ -255,7 +253,7 @@ async def on_message(message):
     tsdm = message.author.id == test_id and dm
     dmus = message.author.id == dm_id and dm
     chdm = message.author.id == chan_id and dm
-    bldm = message.author.id == secomd_op and dm
+    bldm = message.author.id == second_op and dm
     unuser = message.author.id == test_id or message.author.id == op_id
     channel = message.channel.id == CHANNEL_ID or message.channel.id == NORMAL_ID
     bot_c = message.channel.id == CHANNEL_ID
@@ -330,13 +328,13 @@ async def on_message(message):
             {"content": txt},
         )
         return
-    elif dm and (opdm or tsdm or chdm):
+    elif opdm or tsdm or chdm:
         m_user = message.author.display_name
         txt = message.content.replace("\n", " ")
         print(f"管理員：{m_user} - 私訊亂講話：{txt}")
         await message.channel.send("可不可以講我聽得懂的")
         return
-    elif dm and (message.author.id == dm_id):
+    elif dmus:
         if message.content.startswith("B-bot重置記憶"):
             m_user = message.author.display_name
             print(f"帳號：{m_user} - 使用重置記憶指令")
@@ -410,18 +408,21 @@ async def on_message(message):
                 return
 
     # ==================== 2. 非正確頻道 ====================
-    if not channel and m_bool:
-        m_user = message.author.display_name
-        txt = message.content.replace("\n", " ")
-        print(f"帳號：{m_user} - 在非正確頻道呼喚：{txt}")
-        await message.channel.send("欸!不要在這裡吵我")
+    if not channel:
+        if m_bool:
+            m_user = message.author.display_name
+            txt = message.content.replace("\n", " ")
+            print(f"帳號：{m_user} - 在非正確頻道呼喚：{txt}")
+            await message.channel.send("欸!不要在這裡吵我")
 
-        await push_firebase_log(
-            "SECURITY",
-            f"用戶 {m_user} 在非指定頻道觸發指令",
-            {"channel_id": str(message.channel.id), "content": txt},
-        )
-        return
+            await push_firebase_log(
+                "SECURITY",
+                f"用戶 {m_user} 在非指定頻道觸發指令",
+                {"channel_id": str(message.channel.id), "content": txt},
+            )
+            return
+        else:
+            return
     '''
     # ==================== 3. 關機指令 ====================
     if message.content.startswith("B-bot去睡覺"):
@@ -583,7 +584,7 @@ async def on_message(message):
         return
 
     # ==================== 8. 一般 AI 對話與圖片對答 ====================
-    if bot_c or message.content.startswith("!"):
+    if bot_c or (message.content.startswith("!") and message.channel.id == NORMAL_ID):
         txt = (
             message.content.replace("!", "", 1)
             if message.content.startswith("!")
@@ -668,24 +669,11 @@ async def on_message(message):
 
 
 # ==================== 背景 Dummy Web Server ====================
-# ==================== 背景 Dummy Web Server ====================
-class HealthHandler(http.server.BaseHTTPRequestHandler):
-  def do_GET(self):
-    self.send_response(200)
-    self.send_header("Content-Type", "text/plain; charset=utf-8")
-    self.end_headers()
-    self.wfile.write(b"OK")
-
-  def do_HEAD(self):
-    self.do_GET()
-
-  def log_message(self, format, *args):
-    return
-
 def run_dummy_server():
-  port = int(os.environ.get("PORT", 8080))
-  server = http.server.ThreadingHTTPServer(("0.0.0.0", port), HealthHandler)
-  server.serve_forever()
+    port = int(os.environ.get("PORT", 8080))
+    handler = http.server.SimpleHTTPRequestHandler
+    with socketserver.TCPServer(("", port), handler) as httpd:
+        httpd.serve_forever()
 
 # 確保網頁伺服器在背景啟動
 threading.Thread(target=run_dummy_server, daemon=True).start()
