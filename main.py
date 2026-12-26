@@ -15,24 +15,28 @@ from google import genai
 from google.genai import types
 import httpx
 from PIL import Image
-
-# ==================== 金鑰與資料庫設定 ====================
 FIREBASE_DB_URL = "https://b-bot-website-default-rtdb.asia-southeast1.firebasedatabase.app"
 
 
-def get_env(key, default=""):
+def get_env(key, default="", as_int=False):
     key_upper = key.upper()
     key_lower = key.lower()
+    val = None
     try:
         from google.colab import userdata
         val = userdata.get(key_lower) or userdata.get(key_upper)
-        if val:
-            return val
     except Exception:
         pass
 
     # 如果不是 Colab 環境，從 os.environ 讀取
-    return os.environ.get(key_upper) or os.environ.get(key_lower, default)
+    if not val:
+        val = os.environ.get(key_upper) or os.environ.get(key_lower, default)
+
+    if as_int:
+        if not str(val).strip():
+            raise ValueError(f"缺少環境變數或內容為空：{key}")
+        return int(str(val).strip())
+    return val
 
 
 print("金鑰設定讀取中...")
@@ -40,29 +44,31 @@ bot_token = get_env("BOT_TOKEN")
 AI_KEYS = {
     "chat": get_env("AI_CHAT"),
     "web": get_env("AI_WEB"),
-    "photo": get_env("AI_IMAGE"),
     "dm": get_env("AI_DM"),
+    "all_dm": get_env("ALL_AI"),
 }
 ai_instruction = get_env("AI_INSTRUCTION")
 ai_mom = get_env("AI_MOM")
+ai_dmins = get_env("ai_dmins")
 
 USER_IDS = {
-    "dm": int(get_env("DM_ID")),
-    "op": int(get_env("OP_ID")),
-    "test": int(get_env("TEST_ID")),
-    "g": int(get_env("G_ID")),
-    "j": int(get_env("J_ID")),
-    "chan": int(get_env("CHAN_ID")),
-    "second_op": int(get_env("SECOND_ID")),
+    "dm": get_env("DM_ID", as_int=True),
+    "op": get_env("OP_ID", as_int=True),
+    "test": get_env("TEST_ID", as_int=True),
+    "g": get_env("G_ID", as_int=True),
+    "j": get_env("J_ID", as_int=True),
+    "chan": get_env("CHAN_ID", as_int=True),
+    "second_op": get_env("SECOND_ID", as_int=True),
 }
-CHANNEL_ID = int(get_env("CHANNEL"))
-NORMAL_ID = int(get_env("NORMAL"))
+CHANNEL_ID = get_env("CHANNEL", as_int=True)
+NORMAL_ID = get_env("NORMAL", as_int=True)
 
 USER_TAGS = {
     "bally": get_env("BALLY_TAG"),
     "ethan": get_env("ETHAN_TAG"),
     "george": get_env("GEORGE_TAG"),
     "jimmy": get_env("JIMMY_TAG"),
+    "steve": get_env("STEVE_TAG"),
     "other": get_env("OTHER_TAG"),
 }
 
@@ -165,10 +171,11 @@ async def push_firebase_dm_log(message_type, message, details=None):
 
 # ==================== 載入 AI 區 ====================
 def memories_reset():
-    global model, api_chat, client_chat, chat, api_web, client_web, ai_vision, client_vision
+    global model, api_chat, client_chat, chat, api_web, client_web, client_vision
     model = "gemini-3.1-flash-lite"
     api_chat = AI_KEYS["chat"]
     client_chat = genai.Client(api_key=api_chat)
+    client_vision = genai.Client(api_key=api_chat)
     chat = client_chat.chats.create(
         model=model,
         config=types.GenerateContentConfig(
@@ -177,8 +184,6 @@ def memories_reset():
     )
     api_web = AI_KEYS["web"]
     client_web = genai.Client(api_key=api_web)
-    ai_vision = AI_KEYS["photo"]
-    client_vision = genai.Client(api_key=ai_vision)
 
 
 def dm_reset():
@@ -190,10 +195,19 @@ def dm_reset():
         config=types.GenerateContentConfig(system_instruction=ai_mom),
     )
 
+def all_dm_reset():
+    global api_all_dm, client_all_dm, all_dm
+    api_all_dm = AI_KEYS["all_dm"]
+    client_all_dm = genai.Client(api_key=api_all_dm)
+    all_dm = client_all_dm.chats.create(
+        model="gemini-3.1-flash-lite",
+        config=types.GenerateContentConfig(system_instruction=ai_dmins),
+    )
 
 # 重置記憶
 memories_reset()
 dm_reset()
+all_dm_reset()
 print("=" * 20 + "重置記憶" + "=" * 20)
 
 
@@ -257,11 +271,11 @@ async def on_message(message):
         or message.content.startswith("!")
     )
 
-    opdm = message.author.id == USER_IDS["op"] and dm
-    tsdm = message.author.id == USER_IDS["test"] and dm
-    dmus = message.author.id == USER_IDS["dm"] and dm
-    chdm = message.author.id == USER_IDS["chan"] and dm
-    bldm = message.author.id == USER_IDS["second_op"] and dm
+    opdm = message.author.id == USER_IDS["op"]
+    tsdm = message.author.id == USER_IDS["test"]
+    dmus = message.author.id == USER_IDS["dm"]
+    chdm = message.author.id == USER_IDS["chan"]
+    bldm = message.author.id == USER_IDS["second_op"]
     unuser = message.author.id == USER_IDS["test"] or message.author.id == USER_IDS["op"]
     channel = message.channel.id == CHANNEL_ID or message.channel.id == NORMAL_ID
     bot_c = message.channel.id == CHANNEL_ID
@@ -276,137 +290,106 @@ async def on_message(message):
         print(f"時間：{current_time} 收到訊息")
 
     # ==================== 1. 私訊處理 ====================
-    if dm and not (opdm or tsdm or dmus or chdm or bldm):
-        await message.channel.send("在伺服器講話啦!")
-        m_user = message.author.display_name
-        txt = message.content.replace("\n", " ")
-        print(f"非管理員用戶：{m_user} - 私訊：{txt}")
-        await push_firebase_log(
-            "DM_REJECTED",
-            f"非管理員 {m_user} 試圖私訊",
-            {"content": message.content, "user_id": str(message.author.id)},
-        )
-        return
-    #管理員私訊關機功能已刪除
-    elif message.content.startswith("tell Ethan:") and (opdm or bldm):
-        msg_txt = message.content.replace("tell Ethan:", "")
-        print(f"[私訊傳話] {name} -> Ethan：{msg_txt}")
-        target_user = await bot.fetch_user(USER_IDS["test"])
-        await target_user.send(name+"說：")
-        await target_user.send("**"+msg_txt+"**")
-        return
-    elif message.content.startswith("tell Bally:") and (tsdm or chdm or bldm or dmus):
-        msg_txt = message.content.replace("tell Bally:", "")
-        print(f"[私訊傳話] {name} -> Bally：{msg_txt}")
-        target_user = await bot.fetch_user(USER_IDS["op"])
-        await target_user.send(name+"說：")
-        await target_user.send("**"+msg_txt+"**")
-        return
-    elif message.content.startswith("tell lin:") and (tsdm or chdm or opdm or dmus):
-        msg_txt = message.content.replace("tell lin:", "")
-        print(f"[私訊傳話] {name} -> lin：{msg_txt}")
-        target_user = await bot.fetch_user(USER_IDS["second_op"])
-        await target_user.send(name+"說：")
-        await target_user.send("**"+msg_txt+"**")
-        return
-    elif message.content.startswith("tell chan:") and (bldm or opdm):
-        msg_txt = message.content.replace("tell chan:", "")
-        print(f"[私訊傳話] Bally ({name}) -> chan：{msg_txt}")
-        target_user = await bot.fetch_user(USER_IDS["chan"])
-        await target_user.send("Bally說：")
-        await target_user.send("**"+msg_txt+"**")
-        return
-    elif message.content.startswith("tell mom:") and (bldm or opdm):
-        msg_txt = message.content.replace("tell mom:", "")
-        print(f"[私訊傳話] Bally ({name}) -> mom：{msg_txt}")
-        target_user = await bot.fetch_user(USER_IDS["dm"])
-        await target_user.send("Bally說：")
-        await target_user.send("**"+msg_txt+"**")
-        return
-    elif message.content.startswith("tell g:") and (bldm or opdm):
-        msg_txt = message.content.replace("tell g:", "")
-        print(f"[私訊傳話] Bally ({name}) -> g：{msg_txt}")
-        target_user = await bot.fetch_user(USER_IDS["g"])
-        await target_user.send("Bally說：")
-        await target_user.send("**"+msg_txt+"**")
-        return
-    elif message.content.startswith("B-bot說\n") and dm and unuser:
-        txt = message.content.replace("B-bot說\n", "", 1)
-        m_user = message.author.display_name
-        print(f"管理員：{m_user} - 公布訊息：{txt}")
-        op_send = await bot.fetch_user(message.author.id)
-        await op_send.send("好喔")
-        target_channel = bot.get_channel(CHANNEL_ID)
-        await target_channel.send("等一下，有人私訊我")
-        await asyncio.sleep(3.0)
-        await target_channel.send(
-            content=f"{op_send.display_name} 他和我說要告訴你們：\n**{txt}**"
-        )
-        await push_firebase_log(
-            "BROADCAST",
-            f"管理員 {m_user} 發送廣播公告",
-            {"content": txt},
-        )
-        return
-    elif opdm or tsdm or chdm:
-        m_user = message.author.display_name
-        txt = message.content.replace("\n", " ")
-        print(f"管理員：{m_user} - 私訊亂講話：{txt}")
-        await message.channel.send("可不可以講我聽得懂的")
-        return
-    elif dmus:
-        if message.content.startswith("B-bot重置記憶"):
-            m_user = message.author.display_name
-            print(f"帳號：{m_user} - 使用重置記憶指令")
-            await message.channel.send("欸!幹嘛啦!我的記憶要被重置了!")
-            dm_reset()
-            await message.channel.send("記憶重置中.....")
-            await asyncio.sleep(3.0)
-            await message.channel.send("我是誰，我在哪裡？")
-
-            await push_firebase_dm_log(
-                "RESET", "專屬私訊記憶已重置", {"user": m_user}
-            )
+    if dm:
+        #管理員私訊關機功能已刪除
+        if message.content.startswith("tell Bally:") and (chdm or bldm or dmus):
+            msg_txt = message.content.replace("tell Bally:", "")
+            print(f"[私訊傳話] {name} -> Bally：{msg_txt}")
+            target_user = await bot.fetch_user(USER_IDS["op"])
+            await target_user.send(name+"說：")
+            await target_user.send("**"+msg_txt+"**")
             return
-        else:
+        elif message.content.startswith("tell lin:") and (tsdm or chdm or opdm or dmus):
+            msg_txt = message.content.replace("tell lin:", "")
+            print(f"[私訊傳話] {name} -> lin：{msg_txt}")
+            target_user = await bot.fetch_user(USER_IDS["second_op"])
+            await target_user.send(name+"說：")
+            await target_user.send("**"+msg_txt+"**")
+            return
+        elif message.content.startswith("tell chan:") and (bldm or opdm):
+            msg_txt = message.content.replace("tell chan:", "")
+            print(f"[私訊傳話] Bally ({name}) -> chan：{msg_txt}")
+            target_user = await bot.fetch_user(USER_IDS["chan"])
+            await target_user.send("Bally說：")
+            await target_user.send("**"+msg_txt+"**")
+            return
+        elif message.content.startswith("tell g:") and (bldm or opdm):
+            msg_txt = message.content.replace("tell g:", "")
+            print(f"[私訊傳話] Bally ({name}) -> g：{msg_txt}")
+            target_user = await bot.fetch_user(USER_IDS["g"])
+            await target_user.send("Bally說：")
+            await target_user.send("**"+msg_txt+"**")
+            return
+        elif dmus:
+            if message.content.startswith("B-bot重置記憶"):
+                m_user = message.author.display_name
+                print(f"帳號：{m_user} - 使用重置記憶指令")
+                await message.channel.send("欸!幹嘛啦!我的記憶要被重置了!")
+                dm_reset()
+                await message.channel.send("記憶重置中.....")
+                await asyncio.sleep(3.0)
+                await message.channel.send("我是誰，我在哪裡？")
+
+                await push_firebase_dm_log(
+                  "RESET", "專屬私訊記憶已重置", {"user": m_user}
+                )
+                return
+            else:
+                txt = message.content
+                async with message.channel.typing():
+                    ai_txt = f"Time:{current_time} TXT:{txt}"
+                    clean_txt = txt.replace("\n", " ")
+                    show_txt = f"時間：{current_time}  內容：{clean_txt}"
+
+                    response = await asyncio.to_thread(mom_dm.send_message, ai_txt)
+                    await message.channel.send(content=response.text)
+
+                    print("=" * 50)
+                    print(show_txt)
+                    clean_resp = response.text.replace("\n", " ")
+                    print(f"已回復({clean_resp})")
+
+                    await push_firebase_dm_log(
+                        "DM_CHAT",
+                        f"收到來自 dm_id ({message.author.display_name}) 的私訊",
+                        {
+                            "user_id": str(message.author.id),
+                            "prompt": txt,
+                            "bot_response": response.text,
+                        },
+                    )
+                    return
+        elif message.author.id in [
+            USER_IDS["op"],
+            USER_IDS["test"],
+            USER_IDS["g"],
+            USER_IDS["j"],
+            USER_IDS["chan"],
+        ]:
+            user_id = message.author.id
+            if user_id == USER_IDS["op"]:
+                show_name = "Bally"
+                tag = USER_TAGS["bally"]
+            elif user_id == USER_IDS["test"]:
+                show_name = "Ethan"
+                tag = USER_TAGS["ethan"]
+            elif user_id == USER_IDS["g"]:
+                show_name = "George"
+                tag = USER_TAGS["george"]
+            elif user_id == USER_IDS["j"]:
+                show_name = "Jimmy"
+                tag = USER_TAGS["jimmy"]
+            elif user_id == USER_IDS["chan"]:
+                show_name = "Steve"
+                tag = USER_TAGS["steve"]
+
             txt = message.content
-            show_image = ""
             async with message.channel.typing():
-                image_description = ""
-                if message.attachments:
-                    for attachment in message.attachments:
-                        if any(
-                            attachment.filename.lower().endswith(ext)
-                            for ext in [".png", ".jpg", ".jpeg", ".webp"]
-                        ):
-                            try:
-                                async with httpx.AsyncClient() as http_client:
-                                    img_resp = await http_client.get(
-                                        attachment.url, timeout=10.0
-                                    )
-                                    if img_resp.status_code == 200:
-                                        img = Image.open(io.BytesIO(img_resp.content))
-                                        v_response = (
-                                            await client_vision.aio.models.generate_content(
-                                                model=model,
-                                                contents=[
-                                                    img,
-                                                    "描述這張圖片：一句話蓋擴換行後再加上四到十項重點或細節。",
-                                                ],
-                                            )
-                                        )
-                                        image_description += v_response.text.strip()
-                                        image_description = f"IMAGE:BackstageIdentification本訊息含有圖片\n{image_description}"
-                                        show_image = f"圖片：\n{image_description}"
-                            except Exception as e:
-                                print(f"❌ 圖片處理失敗: {e}")
-                                image_description += "\nBackstageIdentification[圖片讀取失敗]\n"
-
-                ai_txt = f"Time:{current_time} TXT:{txt} {image_description}"
+                ai_txt = f"[私訊訊息] Time：{current_time} USER：{tag} TXT：{txt}"
                 clean_txt = txt.replace("\n", " ")
-                show_txt = f"時間：{current_time}  內容：{clean_txt}  {show_image}"
+                show_txt = f"[私訊模式] 時間：{current_time}  用戶：{show_name}  內容：{clean_txt}"
 
-                response = mom_dm.send_message(ai_txt)
+                response = await asyncio.to_thread(all_dm.send_message, ai_txt)
                 await message.channel.send(content=response.text)
 
                 print("=" * 50)
@@ -414,18 +397,28 @@ async def on_message(message):
                 clean_resp = response.text.replace("\n", " ")
                 print(f"已回復({clean_resp})")
 
-                await push_firebase_dm_log(
-                    "DM_CHAT",
-                    f"收到來自 dm_id ({message.author.display_name}) 的私訊",
+                await push_firebase_log(
+                    "PRIVATE_DM",
+                    f"收到來自 {message.author.display_name} ({show_name}) 的私訊",
                     {
-                        "user_id": str(message.author.id),
+                        "user_id": str(user_id),
+                        "user_tag": tag,
                         "prompt": txt,
-                        "has_image": bool(image_description),
-                        "image_description": image_description,
                         "bot_response": response.text,
                     },
                 )
                 return
+        else:
+            await message.channel.send("在伺服器講話啦!")
+            m_user = message.author.display_name
+            txt = message.content.replace("\n", " ")
+            print(f"非許可私訊用戶：{m_user} - 私訊：{txt}")
+            await push_firebase_log(
+                "DM_REJECTED",
+                f"非許可私訊用戶 {m_user} 試圖私訊",
+                {"content": message.content, "user_id": str(message.author.id)},
+            )
+            return
 
     # ==================== 2. 非正確頻道 ====================
     if not channel:
@@ -605,7 +598,7 @@ async def on_message(message):
             )
         return
 
-    # ==================== 8. 一般 AI 對話與圖片對答 ====================
+    # ==================== 8. 一般 AI 對話 ====================
     if bot_c or (message.content.startswith("!") and message.channel.id == NORMAL_ID):
         txt = (
             message.content.replace("!", "", 1)
@@ -634,7 +627,7 @@ async def on_message(message):
         async with message.channel.typing():
             image_description = ""
 
-            # 檢查圖片附件
+            # 檢查圖片附件（僅限伺服器模式）
             if message.attachments:
                 for attachment in message.attachments:
                     if any(
@@ -664,11 +657,11 @@ async def on_message(message):
                             print(f"❌ 圖片處理失敗: {e}")
                             image_description += "\nBackstageIdentification[圖片讀取失敗]\n"
 
-            ai_txt = f"Time:{current_time} USER:{tag} TXT:{txt} {image_description}"
+            ai_txt = f"[伺服器訊息] Time：{current_time} USER：{tag} TXT：{txt} {image_description}"
             clean_txt = txt.replace("\n", " ")
             show_txt = f"時間：{current_time}  用戶：{show_name}  內容：{clean_txt}  {show_image}"
 
-            response = chat.send_message(ai_txt)
+            response = await asyncio.to_thread(chat.send_message, ai_txt)
             await message.channel.send(content=response.text)
 
             print("=" * 50)
