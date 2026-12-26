@@ -46,6 +46,7 @@ AI_KEYS = {
     "web": get_env("AI_WEB"),
     "dm": get_env("AI_DM"),
     "all_dm": get_env("ALL_AI"),
+    "image": get_env("AI_IMAGE"),
 }
 ai_instruction = get_env("AI_INSTRUCTION")
 ai_mom = get_env("AI_MOM")
@@ -175,7 +176,7 @@ def memories_reset():
     model = "gemini-3.1-flash-lite"
     api_chat = AI_KEYS["chat"]
     client_chat = genai.Client(api_key=api_chat)
-    client_vision = genai.Client(api_key=api_chat)
+    client_vision = genai.Client(api_key=AI_KEYS["image"] or api_chat)
     chat = client_chat.chats.create(
         model=model,
         config=types.GenerateContentConfig(
@@ -195,6 +196,7 @@ def dm_reset():
         config=types.GenerateContentConfig(system_instruction=ai_mom),
     )
 
+
 def all_dm_reset():
     global api_all_dm, client_all_dm, all_dm
     api_all_dm = AI_KEYS["all_dm"]
@@ -203,6 +205,7 @@ def all_dm_reset():
         model="gemini-3.1-flash-lite",
         config=types.GenerateContentConfig(system_instruction=ai_dmins),
     )
+
 
 # 重置記憶
 memories_reset()
@@ -291,34 +294,34 @@ async def on_message(message):
 
     # ==================== 1. 私訊處理 ====================
     if dm:
-        #管理員私訊關機功能已刪除
+        # 管理員私訊關機功能已刪除
         if message.content.startswith("tell Bally:") and (chdm or bldm or dmus):
             msg_txt = message.content.replace("tell Bally:", "")
             print(f"[私訊傳話] {name} -> Bally：{msg_txt}")
             target_user = await bot.fetch_user(USER_IDS["op"])
-            await target_user.send(name+"說：")
-            await target_user.send("**"+msg_txt+"**")
+            await target_user.send(name + "說：")
+            await target_user.send("**" + msg_txt + "**")
             return
         elif message.content.startswith("tell lin:") and (tsdm or chdm or opdm or dmus):
             msg_txt = message.content.replace("tell lin:", "")
             print(f"[私訊傳話] {name} -> lin：{msg_txt}")
             target_user = await bot.fetch_user(USER_IDS["second_op"])
-            await target_user.send(name+"說：")
-            await target_user.send("**"+msg_txt+"**")
+            await target_user.send(name + "說：")
+            await target_user.send("**" + msg_txt + "**")
             return
         elif message.content.startswith("tell chan:") and (bldm or opdm):
             msg_txt = message.content.replace("tell chan:", "")
             print(f"[私訊傳話] Bally ({name}) -> chan：{msg_txt}")
             target_user = await bot.fetch_user(USER_IDS["chan"])
             await target_user.send("Bally說：")
-            await target_user.send("**"+msg_txt+"**")
+            await target_user.send("**" + msg_txt + "**")
             return
         elif message.content.startswith("tell g:") and (bldm or opdm):
             msg_txt = message.content.replace("tell g:", "")
             print(f"[私訊傳話] Bally ({name}) -> g：{msg_txt}")
             target_user = await bot.fetch_user(USER_IDS["g"])
             await target_user.send("Bally說：")
-            await target_user.send("**"+msg_txt+"**")
+            await target_user.send("**" + msg_txt + "**")
             return
         elif dmus:
             if message.content.startswith("B-bot重置記憶"):
@@ -331,7 +334,7 @@ async def on_message(message):
                 await message.channel.send("我是誰，我在哪裡？")
 
                 await push_firebase_dm_log(
-                  "RESET", "專屬私訊記憶已重置", {"user": m_user}
+                    "RESET", "專屬私訊記憶已重置", {"user": m_user}
                 )
                 return
             else:
@@ -383,6 +386,7 @@ async def on_message(message):
                 show_name = "Steve"
                 tag = USER_TAGS["steve"]
 
+            # 私訊功能不支援讀圖片與指令（保留純文字對話）
             txt = message.content
             async with message.channel.typing():
                 ai_txt = f"[私訊訊息] Time：{current_time} USER：{tag} TXT：{txt}"
