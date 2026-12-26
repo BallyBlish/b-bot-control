@@ -289,40 +289,46 @@ async def on_message(message):
         return
     #管理員私訊關機功能已刪除
     elif message.content.startswith("tell Ethan:") and (opdm or bldm):
-        print(name+" "+message.content)
+        msg_txt = message.content.replace("tell Ethan:", "")
+        print(f"[私訊傳話] {name} -> Ethan：{msg_txt}")
         target_user = await bot.fetch_user(USER_IDS["test"])
         await target_user.send(name+"說：")
-        await target_user.send("**"+message.content.replace("tell Ethan:", "")+"**")
+        await target_user.send("**"+msg_txt+"**")
         return
     elif message.content.startswith("tell Bally:") and (tsdm or chdm or bldm or dmus):
-        print(name+" "+message.content)
+        msg_txt = message.content.replace("tell Bally:", "")
+        print(f"[私訊傳話] {name} -> Bally：{msg_txt}")
         target_user = await bot.fetch_user(USER_IDS["op"])
         await target_user.send(name+"說：")
-        await target_user.send("**"+message.content.replace("tell Bally:", "")+"**")
+        await target_user.send("**"+msg_txt+"**")
         return
     elif message.content.startswith("tell lin:") and (tsdm or chdm or opdm or dmus):
-        print(name+" "+message.content)
+        msg_txt = message.content.replace("tell lin:", "")
+        print(f"[私訊傳話] {name} -> lin：{msg_txt}")
         target_user = await bot.fetch_user(USER_IDS["second_op"])
         await target_user.send(name+"說：")
-        await target_user.send("**"+message.content.replace("tell lin:", "")+"**")
+        await target_user.send("**"+msg_txt+"**")
         return
     elif message.content.startswith("tell chan:") and (bldm or opdm):
-        print(name+" "+message.content)
+        msg_txt = message.content.replace("tell chan:", "")
+        print(f"[私訊傳話] Bally ({name}) -> chan：{msg_txt}")
         target_user = await bot.fetch_user(USER_IDS["chan"])
         await target_user.send("Bally說：")
-        await target_user.send("**"+message.content.replace("tell chan:", "")+"**")
+        await target_user.send("**"+msg_txt+"**")
         return
     elif message.content.startswith("tell mom:") and (bldm or opdm):
-        print(name+" "+message.content)
+        msg_txt = message.content.replace("tell mom:", "")
+        print(f"[私訊傳話] Bally ({name}) -> mom：{msg_txt}")
         target_user = await bot.fetch_user(USER_IDS["dm"])
         await target_user.send("Bally說：")
-        await target_user.send("**"+message.content.replace("tell mom:", "")+"**")
+        await target_user.send("**"+msg_txt+"**")
         return
     elif message.content.startswith("tell g:") and (bldm or opdm):
-        print(name+" "+message.content)
+        msg_txt = message.content.replace("tell g:", "")
+        print(f"[私訊傳話] Bally ({name}) -> g：{msg_txt}")
         target_user = await bot.fetch_user(USER_IDS["g"])
         await target_user.send("Bally說：")
-        await target_user.send("**"+message.content.replace("tell g:", "")+"**")
+        await target_user.send("**"+msg_txt+"**")
         return
     elif message.content.startswith("B-bot說\n") and dm and unuser:
         txt = message.content.replace("B-bot說\n", "", 1)
@@ -339,6 +345,34 @@ async def on_message(message):
         await push_firebase_log(
             "BROADCAST",
             f"管理員 {m_user} 發送廣播公告",
+            {"content": txt},
+        )
+        return
+    elif opdm or tsdm or chdm:
+        m_user = message.author.display_name
+        txt = message.content.replace("\n", " ")
+        print(f"管理員：{m_user} - 私訊亂講話：{txt}")
+        await message.channel.send("可不可以講我聽得懂的")
+        return
+    elif dmus:
+        if message.content.startswith("B-bot重置記憶"):
+            m_user = message.author.display_name
+            print(f"帳號：{m_user} - 使用重置記憶指令")
+            await message.channel.send("欸!幹嘛啦!我的記憶要被重置了!")
+            dm_reset()
+            await message.channel.send("記憶重置中.....")
+            await asyncio.sleep(3.0)
+            await message.channel.send("我是誰，我在哪裡？")
+
+            await push_firebase_dm_log(
+                "RESET", "專屬私訊記憶已重置", {"user": m_user}
+            )
+            return
+        else:
+            txt = message.content
+            show_image = ""
+            async with message.channel.typing():
+                image_description = ""
                 if message.attachments:
                     for attachment in message.attachments:
                         if any(
