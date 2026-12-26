@@ -612,6 +612,7 @@ async def on_message(message):
             if message.content.startswith("!")
             else message.content
         )
+        show_image = ""
         user_id = message.author.id
 
         if user_id == USER_IDS["op"]:
