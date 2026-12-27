@@ -279,7 +279,7 @@ async def on_message(message):
     dmus = message.author.id == USER_IDS["dm"]
     chdm = message.author.id == USER_IDS["chan"]
     bldm = message.author.id == USER_IDS["second_op"]
-    unuser = message.author.id == USER_IDS["test"] or message.author.id == USER_IDS["op"]
+    unuser = tsdm or opdm
     channel = message.channel.id == CHANNEL_ID or message.channel.id == NORMAL_ID
     bot_c = message.channel.id == CHANNEL_ID
     name = message.author.display_name
@@ -295,14 +295,14 @@ async def on_message(message):
     # ==================== 1. 私訊處理 ====================
     if dm:
         # 管理員私訊關機功能已刪除
-        if message.content.startswith("tell Bally:") and (chdm or bldm or dmus):
+        if message.content.startswith("tell Bally:") and (chdm or bldm):
             msg_txt = message.content.replace("tell Bally:", "")
             print(f"[私訊傳話] {name} -> Bally：{msg_txt}")
             target_user = await bot.fetch_user(USER_IDS["op"])
             await target_user.send(name + "說：")
             await target_user.send("**" + msg_txt + "**")
             return
-        elif message.content.startswith("tell lin:") and (tsdm or chdm or opdm or dmus):
+        elif message.content.startswith("tell lin:") and (chdm or opdm):
             msg_txt = message.content.replace("tell lin:", "")
             print(f"[私訊傳話] {name} -> lin：{msg_txt}")
             target_user = await bot.fetch_user(USER_IDS["second_op"])
@@ -322,6 +322,25 @@ async def on_message(message):
             target_user = await bot.fetch_user(USER_IDS["g"])
             await target_user.send("Bally說：")
             await target_user.send("**" + msg_txt + "**")
+            return
+        elif message.content.startswith("B-bot說\n") and unuser:
+            txt = message.content.replace("B-bot說\n", "", 1)
+            m_user = message.author.display_name
+            print(f"管理員：{m_user} - 公布訊息：{txt}")
+            op_send = await bot.fetch_user(message.author.id)
+            await op_send.send("好喔")
+            target_channel = bot.get_channel(CHANNEL_ID)
+            if target_channel:
+                await target_channel.send("等一下，有人私訊我")
+                await asyncio.sleep(3.0)
+                await target_channel.send(
+                    content=f"{op_send.display_name} 他和我說要告訴你們：\n**{txt}**"
+                )
+            await push_firebase_log(
+                "BROADCAST",
+                f"管理員 {m_user} 發送廣播公告",
+                {"content": txt},
+            )
             return
         elif dmus:
             if message.content.startswith("B-bot重置記憶"):
@@ -413,7 +432,7 @@ async def on_message(message):
                 )
                 return
         else:
-            await message.channel.send("在伺服器講話啦!")
+            await message.channel.send("你沒權限啦!哈哈")
             m_user = message.author.display_name
             txt = message.content.replace("\n", " ")
             print(f"非許可私訊用戶：{m_user} - 私訊：{txt}")
